@@ -1,8 +1,20 @@
 # AI Daily Digest
 
-A small Python script that collects the day's AI news, uses Google Gemini to pick and summarize the 15–25 most important stories in plain English, and emails you a clean digest every day.
+A small Python script that collects the day's AI news from about 80 sources, uses Google Gemini to pick and summarize the 10–15 stories that matter most in plain English, and emails you a clean digest every day.
 
-**Sources:** Hacker News, arXiv (cs.AI / cs.LG / cs.CL), Hugging Face Daily Papers, TechCrunch, Ars Technica, MIT Tech Review, The Verge, Wired, VentureBeat, KDnuggets, InfoQ, and the Google, OpenAI, Anthropic, DeepMind, Microsoft, Meta, Apple, AWS, BAIR and Hugging Face blogs.
+**What makes it useful**
+- **Top Stories first.** The three biggest stories of the day lead the email, each with a one-line "why it matters".
+- **Big stories are hard to miss.** When several outlets report the same thing, the script notices and ranks that story higher.
+- **No repeats.** It remembers what it sent during the last week and leaves those stories out.
+- **Fact-checked summaries.** A second AI pass compares every summary with its source text and fixes anything the source does not support. Links are always real links from the feeds, never invented.
+- **Low noise.** Focused on new models and tools you can try, and on industry news. Research is limited to the few most-upvoted papers.
+
+**Sources**
+- *Official company blogs:* OpenAI, Anthropic, Google, Google DeepMind, Microsoft, Meta, Mistral, Cohere, NVIDIA, Hugging Face, AWS, Apple, GitHub, Databricks and more.
+- *Tech and business press:* TechCrunch, The Verge, Ars Technica, MIT Tech Review, Wired, VentureBeat, The Decoder, SiliconANGLE, Financial Times, Bloomberg, CNBC, NYT, Axios, ZDNet and more.
+- *Aggregators:* Techmeme, Google News, AlphaSignal, Hacker News.
+- *Expert newsletters:* Simon Willison, Latent Space, TLDR AI, Import AI, Last Week in AI, The Rundown, The Neuron, One Useful Thing and more.
+- *Trackers:* GitHub Trending, Hugging Face trending models and top papers, Product Hunt.
 
 **Cost:** Free. Gemini's free tier is enough. Claude is an optional paid backup.
 
@@ -117,9 +129,14 @@ In the project folder run:
 **Windows:** `py -3 ai_digest.py`
 **Mac / Linux:** `python3 ai_digest.py`
 
-It takes 3–6 minutes. You'll see lines such as `HN: 18 items`, `TechCrunch AI: 20 items`, then `[gemini] success ...` and finally `Sent to [...]`. Check your inbox (and the Spam folder the first time. If it's there, mark it **Not spam**).
+It takes 2–10 minutes (Gemini's free tier is sometimes slow). You'll see lines such as `TechCrunch AI: 13 items`, `Hacker News: 30 items`, then `[gemini select] success ...`, `[gemini review] success ...` and finally `Sent to [...]`. Check your inbox (and the Spam folder the first time. If it's there, mark it **Not spam**).
 
-**It sends only once per day.** Running it again the same day just prints `Already sent today`. To force a re-send while testing, delete the `last_sent.txt` file.
+**It sends only once per day.** Running it again the same day just prints `Already sent today`. Two options help while testing:
+
+| Command | What it does |
+|---|---|
+| `py -3 ai_digest.py --dry-run` | Builds the digest and saves it as `preview.html` (open it in your browser). Sends no email and records nothing. `preview_items.json` shows each story next to the source text it was written from. |
+| `py -3 ai_digest.py --force` | Sends the email even if one already went out today. |
 
 ---
 
@@ -156,6 +173,7 @@ This runs daily at 08:00. The computer must be on and awake at that time.
 - **`last_run.log`**: a line for every run, showing how many items each source returned and whether the email was sent.
 - **`bat_run.log`**: full output, including any crash messages, when started from the `.bat` files.
 - **`last_sent.txt`**: the date of the last successful send.
+- **`digest_state.json`**: the script's memory of which stories it already sent (kept for 7 days). Delete it if you ever want a completely fresh start.
 
 ---
 
@@ -170,7 +188,8 @@ This runs daily at 08:00. The computer must be on and awake at that time.
 | `SMTPAuthenticationError` / `Username and Password not accepted` | You used your normal Gmail password, or the App Password was typed wrong. Create a new App Password (Step 4). `GMAIL_SENDER` must be the same account the App Password was created on. |
 | Email arrives but says **"Heuristic mode"** at the bottom | Gemini failed that day (busy servers or a wrong key). Check `last_run.log` for `[gemini ...]` lines. `HTTP 400`/`403` means the key is wrong; `429`/`503` means Google was busy and it usually fixes itself. Adding `ANTHROPIC_API_KEY` gives a backup. |
 | No email at all, nothing new in `last_run.log` | The scheduled task didn't run. For option A, check the shortcut is in `shell:startup`. For option B, check **Start in** is set, and look at the task's **History** tab. |
-| A source always shows `0 items` | Normal for blogs that post rarely. Only posts from the last 48 hours are included. `HTTP 404` or `error:` lines mean that feed's address changed. Update or delete it in the `RSS_FEEDS` list inside `ai_digest.py`. |
+| A source always shows `0 items` | Normal for blogs and newsletters that post rarely. Only posts since the previous run are included (at least the last 30 hours). `HTTP 404` or `error:` lines mean that feed's address changed. Update or delete it in the `FEEDS` list inside `ai_digest.py`. |
+| The email is shorter than usual | Normal on slow news days, or when most of the day's news was already in an earlier email. The script never pads the list. |
 | Email lands in Spam | Mark it **Not spam** once, or add the sender to your contacts. |
 
 ---
@@ -178,9 +197,12 @@ This runs daily at 08:00. The computer must be on and awake at that time.
 ## Customizing
 
 All in `ai_digest.py`:
-- **News sources:** edit the `RSS_FEEDS` list (a display name plus the feed URL).
-- **arXiv categories:** edit `cats` in `fetch_arxiv()`.
-- **What the AI keeps or drops, number of items, writing style:** edit the text in `_build_prompt()`.
+- **News sources:** edit the `FEEDS` list. Each line is a display name, the feed URL, the kind of source, the most items to take from it, and whether to keep only AI-related items (use `True` for general tech or business feeds).
+- **What the AI keeps or drops, number of stories, writing style, what the reader cares about:** edit the text in `build_prompt()`.
+- **Section names:** edit `SECTIONS` (and the matching colors in `_COLORS`).
+- **How many research papers are considered:** `MAX_PAPERS`.
+- **How long sent stories are remembered:** `HISTORY_DAYS`.
+- **Which Gemini models are tried, and in what order:** `GEMINI_MODELS`.
 - **Email subject:** edit `msg["Subject"]` in `send_email()`.
 
 ---
@@ -194,4 +216,4 @@ All in `ai_digest.py`:
 | `requirements.txt` | Python packages to install |
 | `run.bat` | Windows: run once (for Task Scheduler) |
 | `run_startup.bat` | Windows: waits 3 minutes, then runs (for the Startup folder) |
-| `.gitignore` | Keeps `config.env` and log files out of GitHub |
+| `.gitignore` | Keeps `config.env`, log files and the script's memory file out of GitHub |
