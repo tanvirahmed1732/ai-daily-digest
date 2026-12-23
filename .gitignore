@@ -5,6 +5,9 @@ config.env
 last_run.log
 bat_run.log
 last_sent.txt
+digest_state.json
+preview.html
+preview_items.json
 *.bak
 
 # Python
