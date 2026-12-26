@@ -22,7 +22,7 @@ A small Python script that collects the day's AI news from about 80 sources, use
 
 ## What you need
 
-- A Windows, Mac or Linux computer that is on at least once a day
+- A Windows, Mac or Linux computer that is on at least once a day (on Windows, waking it from sleep counts)
 - Python 3.9 or newer
 - A Gmail account to send the emails from (a separate one is recommended)
 - A free Google Gemini API key
@@ -142,22 +142,39 @@ It takes 2–10 minutes (Gemini's free tier is sometimes slow). You'll see lines
 
 ## Step 8: Make it run automatically every day
 
-### Windows, option A: run when the computer starts (simplest)
+Use **one** of the Windows options below, not several at once.
+
+### Windows, option A (recommended): after startup, wake from sleep and unlock
+1. Double-click `install_task.bat` in the project folder.
+2. A window says `Installed the scheduled task 'AI_Daily_Digest'`. Press a key to close it.
+
+That's all. Windows now starts the digest by itself:
+- 2 minutes after you sign in (after a restart),
+- 1 minute after the PC wakes from sleep or hibernate,
+- 1 minute after you unlock it,
+- and once an hour as a catch-up, for example when the internet was down earlier.
+
+So it also works if you never shut the PC down and only put it to sleep. Each start first checks whether today's digest was already sent and stops at once if it was, so you get one email per day. Good to know:
+- **Nothing is sent before 5 AM.** If you are still working after midnight, the digest waits for the morning.
+- **It waits for the internet.** After a wake it waits up to 10 minutes for the connection, then tries again at the next hourly check.
+- **No window appears.** It runs in the background.
+- **If you move the project folder,** double-click `install_task.bat` again.
+- **To remove it,** open a Command Prompt and run `schtasks /delete /tn AI_Daily_Digest /f`.
+
+### Windows, option B: only when the computer starts
 1. Right-click `run_startup.bat`, choose **Create shortcut**.
 2. Press `Win + R`, type `shell:startup`, press Enter. A folder opens.
 3. Move the shortcut into that folder.
 
-Every time you log in, it waits 3 minutes (so Wi-Fi can connect) and then sends the digest, once per day at most. A small black window appears during the run. That's normal.
+Every time you log in, it waits 3 minutes (so Wi-Fi can connect) and then sends the digest, once per day at most. A small black window appears during the run. That's normal. It does **not** run when the PC only wakes from sleep, so on days without a restart you get no email.
 
-### Windows, option B: run at a fixed time (e.g. 8:00 AM)
+### Windows, option C: at a fixed time (e.g. 8:00 AM)
 1. Press `Win`, type **Task Scheduler**, open it.
 2. Click **Create Basic Task…** and name it `AI Digest`.
 3. Trigger: **Daily**, then pick a time.
 4. Action: **Start a program**, then **Browse** to `run.bat` in the project folder.
 5. **Important:** in the same screen, set **Start in (optional)** to the project folder path, e.g. `C:\AI-Digest`.
-6. Finish. Then open the task's **Properties**, go to the **Settings** tab, and tick **"Run task as soon as possible after a scheduled start is missed"** so it still runs if the PC was off at that time.
-
-You can use both A and B together. The once-per-day check prevents duplicates.
+6. Finish. Then open the task's **Properties**, go to the **Settings** tab, and tick **"Run task as soon as possible after a scheduled start is missed"** so it still runs if the PC was off or asleep at that time.
 
 ### Mac / Linux: cron
 Run `crontab -e` and add (adjust the path and time):
@@ -170,9 +187,10 @@ This runs daily at 08:00. The computer must be on and awake at that time.
 
 ## Checking that it's working
 
-- **`last_run.log`**: a line for every run, showing how many items each source returned and whether the email was sent.
-- **`bat_run.log`**: full output, including any crash messages, when started from the `.bat` files.
+- **`last_run.log`**: a line for every run, showing how many items each source returned and whether the email was sent. Lines marked `[launcher]` come from the scheduled task of option A.
+- **`bat_run.log`**: full output, including any crash messages, when started from the `.bat` files or the scheduled task.
 - **`last_sent.txt`**: the date of the last successful send.
+- **`py -3 run_auto.pyw --check`** (option A): shows what the scheduled task would decide right now (already sent, too early, internet available) without sending anything.
 - **`digest_state.json`**: the script's memory of which stories it already sent (kept for 7 days). Delete it if you ever want a completely fresh start.
 
 ---
@@ -187,9 +205,10 @@ This runs daily at 08:00. The computer must be on and awake at that time.
 | `KeyError: 'GMAIL_SENDER'` (or another name) | That line is missing or misspelled in `config.env`. |
 | `SMTPAuthenticationError` / `Username and Password not accepted` | You used your normal Gmail password, or the App Password was typed wrong. Create a new App Password (Step 4). `GMAIL_SENDER` must be the same account the App Password was created on. |
 | Email arrives but says **"Heuristic mode"** at the bottom | Gemini failed that day (busy servers or a wrong key). Check `last_run.log` for `[gemini ...]` lines. `HTTP 400`/`403` means the key is wrong; `429`/`503` means Google was busy and it usually fixes itself. Adding `ANTHROPIC_API_KEY` gives a backup. |
-| No email at all, nothing new in `last_run.log` | The scheduled task didn't run. For option A, check the shortcut is in `shell:startup`. For option B, check **Start in** is set, and look at the task's **History** tab. |
+| No email at all, nothing new in `last_run.log` | The scheduled task didn't run. For option A, double-click `install_task.bat` again and run `py -3 run_auto.pyw --check`. For option B, check the shortcut is in `shell:startup`. For option C, check **Start in** is set, and look at the task's **History** tab. |
 | A source always shows `0 items` | Normal for blogs and newsletters that post rarely. Only posts since the previous run are included (at least the last 30 hours). `HTTP 404` or `error:` lines mean that feed's address changed. Update or delete it in the `FEEDS` list inside `ai_digest.py`. |
 | The email is shorter than usual | Normal on slow news days, or when most of the day's news was already in an earlier email. The script never pads the list. |
+| Two emails on the same day | Two Windows options are active together. Keep one: with option A, remove the `run_startup.bat` shortcut from `shell:startup` and delete any task you made by hand in Task Scheduler. |
 | Email lands in Spam | Mark it **Not spam** once, or add the sender to your contacts. |
 
 ---
@@ -205,6 +224,10 @@ All in `ai_digest.py`:
 - **Which Gemini models are tried, and in what order:** `GEMINI_MODELS`.
 - **Email subject:** edit `msg["Subject"]` in `send_email()`.
 
+In `run_auto.pyw` (Windows option A):
+- **Earliest hour an email may go out:** `EARLIEST_HOUR` (default `5`).
+- **How long it waits for the internet after a wake:** `NET_TRIES` (each try is 10 seconds).
+
 ---
 
 ## Files
@@ -214,6 +237,9 @@ All in `ai_digest.py`:
 | `ai_digest.py` | The program |
 | `config.env.example` | Template for your settings; copy it to `config.env` |
 | `requirements.txt` | Python packages to install |
-| `run.bat` | Windows: run once (for Task Scheduler) |
+| `install_task.bat` | Windows: double-click to set up the automatic daily run (startup, wake from sleep, unlock) |
+| `install_task.ps1` | The installer that `install_task.bat` starts |
+| `run_auto.pyw` | Windows: the background launcher the scheduled task starts; checks the date, the time and the internet, then runs the program |
+| `run.bat` | Windows: run once (for a hand-made Task Scheduler task) |
 | `run_startup.bat` | Windows: waits 3 minutes, then runs (for the Startup folder) |
 | `.gitignore` | Keeps `config.env`, log files and the script's memory file out of GitHub |
